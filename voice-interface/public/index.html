@@ -1,0 +1,740 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <title>Claude Voice</title>
+    <style>
+        :root {
+            --bg-primary: #1a1a2e;
+            --bg-secondary: #16213e;
+            --bg-tertiary: #0f3460;
+            --accent: #e94560;
+            --accent-light: #ff6b6b;
+            --text-primary: #ffffff;
+            --text-secondary: #a0a0a0;
+            --success: #4ade80;
+            --warning: #fbbf24;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        html {
+            height: 100%;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, sans-serif;
+            background: var(--bg-primary);
+            color: var(--text-primary);
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            position: fixed;
+            width: 100%;
+            top: 0;
+            left: 0;
+        }
+
+        /* Header */
+        .header {
+            background: var(--bg-secondary);
+            padding: 16px 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid var(--bg-tertiary);
+        }
+
+        .header h1 {
+            font-size: 20px;
+            font-weight: 600;
+        }
+
+        .status-badge {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 14px;
+            color: var(--text-secondary);
+        }
+
+        .status-dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            background: var(--text-secondary);
+        }
+
+        .status-dot.connected {
+            background: var(--success);
+            box-shadow: 0 0 10px var(--success);
+        }
+
+        .status-dot.processing {
+            background: var(--warning);
+            box-shadow: 0 0 10px var(--warning);
+            animation: pulse 1.5s infinite;
+        }
+
+        .status-dot.listening {
+            background: var(--accent);
+            box-shadow: 0 0 10px var(--accent);
+            animation: pulse 1.5s infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.7; transform: scale(1.2); }
+        }
+
+        /* Chat Area */
+        .chat-container {
+            flex: 1;
+            overflow-y: auto;
+            overflow-x: hidden;
+            padding: 16px;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            -webkit-overflow-scrolling: touch;
+            overscroll-behavior: contain;
+            min-height: 0;
+        }
+
+        .message {
+            max-width: 85%;
+            padding: 12px 16px;
+            border-radius: 16px;
+            line-height: 1.5;
+            font-size: 15px;
+            white-space: pre-wrap;
+            word-wrap: break-word;
+            word-break: break-word;
+            overflow-wrap: anywhere;
+            flex-shrink: 0;
+        }
+
+        .message.user {
+            align-self: flex-end;
+            background: var(--accent);
+            border-bottom-right-radius: 4px;
+        }
+
+        .message.claude {
+            align-self: flex-start;
+            background: var(--bg-tertiary);
+            border-bottom-left-radius: 4px;
+        }
+
+        .message.system {
+            align-self: center;
+            background: transparent;
+            color: var(--text-secondary);
+            font-size: 13px;
+            font-style: italic;
+        }
+
+        .message.error {
+            align-self: center;
+            background: rgba(233, 69, 96, 0.2);
+            color: var(--accent-light);
+            font-size: 13px;
+        }
+
+        /* Controls */
+        .controls {
+            background: var(--bg-secondary);
+            padding: 20px;
+            border-top: 1px solid var(--bg-tertiary);
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .button-row {
+            display: flex;
+            gap: 12px;
+        }
+
+        button {
+            flex: 1;
+            padding: 14px 20px;
+            border: none;
+            border-radius: 12px;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+        }
+
+        button:active {
+            transform: scale(0.98);
+        }
+
+        button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .btn-primary {
+            background: var(--accent);
+            color: white;
+        }
+
+        .btn-primary:hover:not(:disabled) {
+            background: var(--accent-light);
+        }
+
+        .btn-secondary {
+            background: var(--bg-tertiary);
+            color: white;
+        }
+
+        .btn-secondary:hover:not(:disabled) {
+            background: #1a4a7a;
+        }
+
+        .btn-mic {
+            width: 80px;
+            height: 80px;
+            border-radius: 50%;
+            background: var(--accent);
+            flex: none;
+            margin: 0 auto;
+        }
+
+        .btn-mic.listening {
+            background: var(--success);
+            animation: pulse-button 1s infinite;
+        }
+
+        @keyframes pulse-button {
+            0%, 100% { box-shadow: 0 0 0 0 rgba(74, 222, 128, 0.4); }
+            50% { box-shadow: 0 0 0 20px rgba(74, 222, 128, 0); }
+        }
+
+        .btn-mic svg {
+            width: 32px;
+            height: 32px;
+        }
+
+        /* Text Input */
+        .input-row {
+            display: flex;
+            gap: 12px;
+        }
+
+        #textInput {
+            flex: 1;
+            padding: 14px 16px;
+            border: 1px solid var(--bg-tertiary);
+            border-radius: 12px;
+            background: var(--bg-primary);
+            color: var(--text-primary);
+            font-size: 16px;
+            outline: none;
+        }
+
+        #textInput:focus {
+            border-color: var(--accent);
+        }
+
+        #textInput::placeholder {
+            color: var(--text-secondary);
+        }
+
+        .btn-send {
+            width: 50px;
+            flex: none;
+        }
+
+        /* Settings */
+        .settings {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 20px;
+            padding-top: 8px;
+            font-size: 14px;
+            color: var(--text-secondary);
+        }
+
+        .setting {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .toggle {
+            position: relative;
+            width: 44px;
+            height: 24px;
+        }
+
+        .toggle input {
+            opacity: 0;
+            width: 0;
+            height: 0;
+        }
+
+        .toggle-slider {
+            position: absolute;
+            cursor: pointer;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: var(--bg-tertiary);
+            border-radius: 24px;
+            transition: 0.3s;
+        }
+
+        .toggle-slider:before {
+            position: absolute;
+            content: "";
+            height: 18px;
+            width: 18px;
+            left: 3px;
+            bottom: 3px;
+            background: white;
+            border-radius: 50%;
+            transition: 0.3s;
+        }
+
+        .toggle input:checked + .toggle-slider {
+            background: var(--accent);
+        }
+
+        .toggle input:checked + .toggle-slider:before {
+            transform: translateX(20px);
+        }
+
+        /* Interim text display */
+        .interim-text {
+            min-height: 24px;
+            text-align: center;
+            color: var(--text-secondary);
+            font-style: italic;
+            font-size: 14px;
+        }
+
+        /* Safe area for iPhone */
+        @supports (padding-bottom: env(safe-area-inset-bottom)) {
+            .controls {
+                padding-bottom: calc(20px + env(safe-area-inset-bottom));
+            }
+        }
+    </style>
+</head>
+<body>
+    <header class="header">
+        <h1>Claude Voice</h1>
+        <div class="status-badge">
+            <span class="status-dot" id="statusDot"></span>
+            <span id="statusText">Ready</span>
+        </div>
+    </header>
+
+    <div class="chat-container" id="chatContainer">
+        <div class="message system">Tap "Start Session" to connect to Claude</div>
+    </div>
+
+    <div class="controls">
+        <div class="button-row">
+            <button class="btn-primary" id="startBtn">
+                <span>Start Session</span>
+            </button>
+            <button class="btn-secondary" id="stopBtn" disabled>
+                <span>End Session</span>
+            </button>
+        </div>
+
+        <button class="btn-mic" id="micBtn" disabled>
+            <svg viewBox="0 0 24 24" fill="currentColor">
+                <path d="M12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3z"/>
+                <path d="M17 11c0 2.76-2.24 5-5 5s-5-2.24-5-5H5c0 3.53 2.61 6.43 6 6.92V21h2v-3.08c3.39-.49 6-3.39 6-6.92h-2z"/>
+            </svg>
+        </button>
+
+        <div class="interim-text" id="interimText"></div>
+
+        <div class="input-row">
+            <input type="text" id="textInput" placeholder="Or type a message..." disabled>
+            <button class="btn-primary btn-send" id="sendBtn" disabled>
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
+                    <path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/>
+                </svg>
+            </button>
+        </div>
+
+        <div class="settings">
+            <label class="setting">
+                <span>Auto-speak</span>
+                <label class="toggle">
+                    <input type="checkbox" id="autoSpeak" checked>
+                    <span class="toggle-slider"></span>
+                </label>
+            </label>
+            <label class="setting">
+                <span>Continuous</span>
+                <label class="toggle">
+                    <input type="checkbox" id="continuous">
+                    <span class="toggle-slider"></span>
+                </label>
+            </label>
+        </div>
+    </div>
+
+    <script>
+        // Elements
+        const chatContainer = document.getElementById('chatContainer');
+        const statusDot = document.getElementById('statusDot');
+        const statusText = document.getElementById('statusText');
+        const startBtn = document.getElementById('startBtn');
+        const stopBtn = document.getElementById('stopBtn');
+        const micBtn = document.getElementById('micBtn');
+        const textInput = document.getElementById('textInput');
+        const sendBtn = document.getElementById('sendBtn');
+        const interimText = document.getElementById('interimText');
+        const autoSpeakToggle = document.getElementById('autoSpeak');
+        const continuousToggle = document.getElementById('continuous');
+
+        // State
+        let recognition = null;
+        let isListening = false;
+        let isSessionActive = false;
+        let isProcessing = false;
+        let sessionId = null;
+        let pollInterval = null;
+
+        // API base URL
+        const API_BASE = window.location.origin;
+
+        // Update status display
+        function updateStatus(state, text) {
+            statusDot.className = 'status-dot ' + state;
+            statusText.textContent = text;
+        }
+
+        // Update control states
+        function updateControls() {
+            startBtn.disabled = isSessionActive;
+            stopBtn.disabled = !isSessionActive;
+            micBtn.disabled = !isSessionActive || isProcessing;
+            textInput.disabled = !isSessionActive || isProcessing;
+            sendBtn.disabled = !isSessionActive || isProcessing;
+        }
+
+        // Add message to chat
+        function addMessage(content, type) {
+            const msg = document.createElement('div');
+            msg.className = `message ${type}`;
+            msg.textContent = content;
+            chatContainer.appendChild(msg);
+            chatContainer.scrollTop = chatContainer.scrollHeight;
+        }
+
+        // Speech synthesis
+        function speak(text) {
+            // Cancel any ongoing speech
+            speechSynthesis.cancel();
+
+            // Clean up text for speech (remove code blocks, special chars, etc.)
+            let cleanText = text
+                .replace(/```[\s\S]*?```/g, 'code block omitted')
+                .replace(/`([^`]+)`/g, '$1')
+                .replace(/[#*_~]/g, '')
+                .substring(0, 1000); // Limit length
+
+            const utterance = new SpeechSynthesisUtterance(cleanText);
+            utterance.rate = 1.0;
+            utterance.pitch = 1.0;
+
+            // Try to use a good voice
+            const voices = speechSynthesis.getVoices();
+            const preferredVoice = voices.find(v =>
+                v.name.includes('Samantha') ||
+                v.name.includes('Google') ||
+                v.name.includes('Female')
+            );
+            if (preferredVoice) {
+                utterance.voice = preferredVoice;
+            }
+
+            speechSynthesis.speak(utterance);
+        }
+
+        // Start a new session
+        async function startSession() {
+            try {
+                startBtn.disabled = true;
+                updateStatus('', 'Starting...');
+
+                const response = await fetch(`${API_BASE}/api/session`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' }
+                });
+
+                const data = await response.json();
+
+                if (data.success) {
+                    sessionId = data.sessionId;
+                    isSessionActive = true;
+                    addMessage(data.message, 'system');
+                    updateStatus('connected', 'Ready');
+                    updateControls();
+                } else {
+                    addMessage(data.error || 'Failed to start session', 'error');
+                    updateStatus('', 'Error');
+                    startBtn.disabled = false;
+                }
+            } catch (err) {
+                console.error('Start session error:', err);
+                addMessage('Failed to connect to server. Is it running?', 'error');
+                updateStatus('', 'Disconnected');
+                startBtn.disabled = false;
+            }
+        }
+
+        // End the session
+        async function endSession() {
+            if (pollInterval) {
+                clearInterval(pollInterval);
+                pollInterval = null;
+            }
+
+            try {
+                await fetch(`${API_BASE}/api/session/end`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ sessionId })
+                });
+            } catch (err) {
+                console.error('End session error:', err);
+            }
+
+            sessionId = null;
+            isSessionActive = false;
+            isProcessing = false;
+            addMessage('Session ended', 'system');
+            updateStatus('', 'Ready');
+            updateControls();
+        }
+
+        // Send message to Claude
+        async function sendMessage(text) {
+            if (!text.trim() || !isSessionActive || isProcessing) return;
+
+            addMessage(text, 'user');
+            isProcessing = true;
+            updateStatus('processing', 'Processing...');
+            updateControls();
+
+            try {
+                const response = await fetch(`${API_BASE}/api/message`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        sessionId: sessionId,
+                        content: text.trim()
+                    })
+                });
+
+                const data = await response.json();
+
+                if (data.success) {
+                    // Start polling for response
+                    startPolling();
+                } else {
+                    addMessage(data.error || 'Failed to send message', 'error');
+                    isProcessing = false;
+                    updateStatus('connected', 'Ready');
+                    updateControls();
+                }
+            } catch (err) {
+                console.error('Send message error:', err);
+                addMessage('Failed to send message. Check your connection.', 'error');
+                isProcessing = false;
+                updateStatus('connected', 'Ready');
+                updateControls();
+            }
+        }
+
+        // Poll for response
+        function startPolling() {
+            if (pollInterval) {
+                clearInterval(pollInterval);
+            }
+
+            // Poll every 1.5 seconds
+            pollInterval = setInterval(async () => {
+                try {
+                    const response = await fetch(`${API_BASE}/api/status/${sessionId}`);
+                    const data = await response.json();
+
+                    if (data.status === 'complete') {
+                        // Got response!
+                        clearInterval(pollInterval);
+                        pollInterval = null;
+                        isProcessing = false;
+
+                        if (data.type === 'response') {
+                            addMessage(data.content, 'claude');
+                            if (autoSpeakToggle.checked) {
+                                speak(data.content);
+                            }
+                        } else if (data.type === 'error') {
+                            addMessage(data.content, 'error');
+                        }
+
+                        updateStatus('connected', 'Ready');
+                        updateControls();
+                    } else if (data.status === 'ready') {
+                        // Shouldn't happen while processing, but handle it
+                        clearInterval(pollInterval);
+                        pollInterval = null;
+                        isProcessing = false;
+                        updateStatus('connected', 'Ready');
+                        updateControls();
+                    }
+                    // If still 'processing', continue polling
+                } catch (err) {
+                    console.error('Polling error:', err);
+                    // Don't stop polling on network errors - just retry
+                }
+            }, 1500);
+        }
+
+        // Speech recognition setup
+        function setupSpeechRecognition() {
+            const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+            if (!SpeechRecognition) {
+                addMessage('Speech recognition not supported in this browser', 'error');
+                return;
+            }
+
+            recognition = new SpeechRecognition();
+            recognition.continuous = false;
+            recognition.interimResults = true;
+            recognition.lang = 'en-US';
+
+            recognition.onstart = () => {
+                isListening = true;
+                micBtn.classList.add('listening');
+                updateStatus('listening', 'Listening...');
+                interimText.textContent = 'Listening...';
+            };
+
+            recognition.onresult = (event) => {
+                let interim = '';
+                let final = '';
+
+                for (let i = event.resultIndex; i < event.results.length; i++) {
+                    const transcript = event.results[i][0].transcript;
+                    if (event.results[i].isFinal) {
+                        final += transcript;
+                    } else {
+                        interim += transcript;
+                    }
+                }
+
+                interimText.textContent = interim;
+
+                if (final) {
+                    sendMessage(final);
+                    interimText.textContent = '';
+                }
+            };
+
+            recognition.onend = () => {
+                isListening = false;
+                micBtn.classList.remove('listening');
+                if (!isProcessing) {
+                    updateStatus('connected', 'Ready');
+                }
+                interimText.textContent = '';
+
+                // If continuous mode and session active and not processing, restart
+                if (continuousToggle.checked && isSessionActive && !isListening && !isProcessing) {
+                    setTimeout(() => {
+                        if (isSessionActive && !isListening && !isProcessing) {
+                            recognition.start();
+                        }
+                    }, 500);
+                }
+            };
+
+            recognition.onerror = (event) => {
+                console.error('Speech recognition error:', event.error);
+                isListening = false;
+                micBtn.classList.remove('listening');
+
+                if (event.error !== 'no-speech' && event.error !== 'aborted') {
+                    addMessage(`Voice error: ${event.error}`, 'error');
+                }
+
+                if (!isProcessing) {
+                    updateStatus('connected', 'Ready');
+                }
+                interimText.textContent = '';
+            };
+        }
+
+        // Event listeners
+        startBtn.addEventListener('click', startSession);
+        stopBtn.addEventListener('click', endSession);
+
+        micBtn.addEventListener('click', () => {
+            if (!recognition) return;
+
+            if (isListening) {
+                recognition.stop();
+            } else {
+                // Cancel any ongoing speech first
+                speechSynthesis.cancel();
+                recognition.start();
+            }
+        });
+
+        sendBtn.addEventListener('click', () => {
+            const text = textInput.value;
+            if (text.trim()) {
+                sendMessage(text);
+                textInput.value = '';
+            }
+        });
+
+        textInput.addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') {
+                sendBtn.click();
+            }
+        });
+
+        // Initialize
+        window.addEventListener('load', () => {
+            // Load voices
+            speechSynthesis.getVoices();
+            setupSpeechRecognition();
+            updateStatus('', 'Ready');
+        });
+
+        // Ensure voices are loaded
+        speechSynthesis.onvoiceschanged = () => {
+            speechSynthesis.getVoices();
+        };
+    </script>
+</body>
+</html>
